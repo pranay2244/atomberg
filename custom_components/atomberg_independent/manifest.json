@@ -1,10 +1,10 @@
 {
   "domain": "atomberg_independent",
   "name": "Atomberg",
+  "after_dependencies": ["frontend", "http"],
   "codeowners": ["@pranay2244"],
   "config_flow": true,
   "documentation": "https://github.com/pranay2244/atomberg",
-  "after_dependencies": ["frontend", "http"],
   "integration_type": "hub",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/pranay2244/atomberg/issues",
