@@ -60,6 +60,7 @@ class _AtombergFanMetricSensor(AtombergEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
     _attr_suggested_display_precision = 2
+    metric_key: str
 
     @property
     def metrics(self) -> FanMetrics | None:
@@ -75,7 +76,13 @@ class _AtombergFanMetricSensor(AtombergEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose freshness separately from the retained cumulative value."""
         metrics = self.metrics
-        attributes: dict[str, Any] = {"stale": not self.device.available}
+        attributes: dict[str, Any] = {
+            "stale": not self.device.available,
+            "atomberg_scope": "fan",
+            "atomberg_metric": self.metric_key,
+        }
+        if self.metric_key == "runtime" and metrics:
+            attributes["runtime_seconds"] = metrics.runtime_seconds
         if metrics and metrics.last_reported:
             attributes["last_reported"] = metrics.last_reported
         return attributes
@@ -84,6 +91,7 @@ class _AtombergFanMetricSensor(AtombergEntity, SensorEntity):
 class AtombergRuntimeSensor(_AtombergFanMetricSensor):
     """Report cumulative fan runtime."""
 
+    metric_key = "runtime"
     _attr_translation_key = "runtime"
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = "h"
@@ -100,6 +108,7 @@ class AtombergRuntimeSensor(_AtombergFanMetricSensor):
 class AtombergEnergySensor(_AtombergFanMetricSensor):
     """Report cumulative fan energy."""
 
+    metric_key = "energy"
     _attr_translation_key = "energy_used"
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = "kWh"
@@ -113,6 +122,7 @@ class AtombergEnergySensor(_AtombergFanMetricSensor):
 class AtombergCo2Sensor(_AtombergFanMetricSensor):
     """Estimate cumulative CO2 savings from the reported energy counter."""
 
+    metric_key = "co2_saved"
     _attr_translation_key = "estimated_co2_saved"
     _attr_native_unit_of_measurement = "kg"
 
@@ -171,7 +181,7 @@ class _AtombergAggregateSensor(SensorEntity):
         return energy_kwh
 
     @property
-    def extra_state_attributes(self) -> dict[str, int]:
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Show how many known fan totals are online versus retained offline."""
         known_keys = {
             key
@@ -186,16 +196,26 @@ class _AtombergAggregateSensor(SensorEntity):
             key for key, device in self.manager.devices.items() if device.available
         }
         online_fans = len(known_keys & online_keys)
-        return {
+        attributes: dict[str, Any] = {
+            "atomberg_scope": "aggregate",
+            "atomberg_metric": self.metric_key,
+            "description": (
+                "Sum of last-known values across fans; offline fans are included."
+            ),
             "fans_with_data": len(known_keys),
             "online_fans": online_fans,
             "stale_fans": len(known_keys) - online_fans,
         }
+        runtime_values = self._values() if self.metric_key == "runtime" else []
+        if runtime_values:
+            attributes["runtime_seconds"] = sum(runtime_values)
+        return attributes
 
 
 class AtombergTotalRuntimeSensor(_AtombergAggregateSensor):
     """Report summed runtime as fan-hours."""
 
+    _attr_name = "Total fan runtime"
     _attr_translation_key = "total_runtime"
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = "h"
@@ -207,6 +227,7 @@ class AtombergTotalRuntimeSensor(_AtombergAggregateSensor):
 class AtombergTotalEnergySensor(_AtombergAggregateSensor):
     """Report cumulative energy used by all fans."""
 
+    _attr_name = "Total fan energy used"
     _attr_translation_key = "total_energy_used"
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_native_unit_of_measurement = "kWh"
@@ -218,6 +239,7 @@ class AtombergTotalEnergySensor(_AtombergAggregateSensor):
 class AtombergTotalCo2Sensor(_AtombergAggregateSensor):
     """Report estimated CO2 savings across all fans."""
 
+    _attr_name = "Total estimated CO2 saved"
     _attr_translation_key = "total_estimated_co2_saved"
     _attr_native_unit_of_measurement = "kg"
 

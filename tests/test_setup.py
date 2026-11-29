@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,10 +11,12 @@ from ha_test_stubs import ensure_homeassistant_modules
 ensure_homeassistant_modules()
 
 from custom_components.atomberg_independent import (
+    METRICS_CARD_PATH,
+    async_setup,
     async_setup_entry,
     async_unload_entry,
 )
-from custom_components.atomberg_independent.const import NAME
+from custom_components.atomberg_independent.const import INTEGRATION_VERSION, NAME
 
 
 class FakeManager:
@@ -28,6 +31,26 @@ class FakeManager:
 
 
 class ConfigEntryTitleTests(unittest.TestCase):
+    def test_metrics_card_is_registered_as_frontend_module(self) -> None:
+        registered_paths = []
+
+        class FakeHttp:
+            async def async_register_static_paths(self, paths) -> None:
+                registered_paths.extend(paths)
+
+        hass = SimpleNamespace(http=FakeHttp(), data={})
+
+        result = asyncio.run(async_setup(hass, {}))
+
+        self.assertTrue(result)
+        self.assertEqual(len(registered_paths), 1)
+        self.assertEqual(registered_paths[0].url_path, METRICS_CARD_PATH)
+        self.assertTrue(Path(registered_paths[0].path).is_file())
+        self.assertEqual(
+            hass.data["extra_js_urls"],
+            [f"{METRICS_CARD_PATH}?v={INTEGRATION_VERSION}"],
+        )
+
     def test_existing_entry_title_is_updated_to_current_name(self) -> None:
         entry = SimpleNamespace(title="Atomberg Independent", runtime_data=None)
 

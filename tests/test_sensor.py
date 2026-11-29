@@ -61,6 +61,15 @@ class FanMetricSensorTests(unittest.TestCase):
         self.assertTrue(energy.available)
         self.assertTrue(co2.available)
         self.assertTrue(energy.extra_state_attributes["stale"])
+        self.assertEqual(
+            runtime.extra_state_attributes["atomberg_metric"], "runtime"
+        )
+        self.assertEqual(
+            runtime.extra_state_attributes["runtime_seconds"], 10_108_885
+        )
+        self.assertEqual(
+            energy.extra_state_attributes["atomberg_scope"], "fan"
+        )
 
     def test_aggregate_sensors_sum_known_fan_counters(self) -> None:
         self.manager.metric_snapshots["b" * 64] = FanMetrics(
@@ -78,12 +87,25 @@ class FanMetricSensorTests(unittest.TestCase):
         self.assertAlmostEqual(co2.native_value, 19.3131, places=3)
         self.assertEqual(energy.extra_state_attributes["fans_with_data"], 2)
         self.assertEqual(energy.extra_state_attributes["stale_fans"], 2)
+        self.assertEqual(
+            runtime.extra_state_attributes["atomberg_scope"], "aggregate"
+        )
+        self.assertEqual(
+            runtime.extra_state_attributes["runtime_seconds"], 10_116_085
+        )
+        self.assertEqual(runtime._attr_name, "Total fan runtime")
+        self.assertIn(
+            "last-known",
+            runtime.extra_state_attributes["description"],
+        )
 
     def test_aggregate_sensors_are_unavailable_without_metric_samples(self) -> None:
         manager = FanManager(object())
+        runtime = AtombergTotalRuntimeSensor(manager)
 
         self.assertFalse(AtombergTotalEnergySensor(manager).available)
         self.assertIsNone(AtombergTotalEnergySensor(manager).native_value)
+        self.assertNotIn("runtime_seconds", runtime.extra_state_attributes)
 
     def test_removed_per_fan_entity_is_recreated_on_next_update(self) -> None:
         self.manager.devices[self.device.device_key] = self.device

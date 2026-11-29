@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 
-from .const import INTEGRATION_VERSION, NAME, PLATFORMS, STATE_PORT
+from .const import DOMAIN, INTEGRATION_VERSION, NAME, PLATFORMS, STATE_PORT
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -15,6 +16,24 @@ if TYPE_CHECKING:
     from .coordinator import FanManager
 
 LOGGER = logging.getLogger(__name__)
+
+METRICS_CARD_PATH = f"/{DOMAIN}/atomberg-metrics-card.js"
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, object]) -> bool:
+    """Register the Atomberg metrics card with Home Assistant's frontend."""
+    from homeassistant.components.frontend import add_extra_js_url
+    from homeassistant.components.http import StaticPathConfig
+
+    card_file = Path(__file__).parent / "www" / "atomberg-metrics-card.js"
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(METRICS_CARD_PATH, str(card_file))]
+    )
+    add_extra_js_url(
+        hass,
+        f"{METRICS_CARD_PATH}?v={INTEGRATION_VERSION}",
+    )
+    return True
 
 
 async def async_setup_entry(

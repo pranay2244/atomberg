@@ -4,11 +4,13 @@ An independently implemented Home Assistant integration for local control of
 Atomberg smart fans. It does not use cloud accounts or copy another
 integration's source code.
 
-## Version 1.1.0
+## Version 1.2.0
 
-This release adds the metrics sensors described below. The metric field mapping
-has been verified against one M1 fan; Home Assistant runtime validation is
-still pending.
+This release adds an Atomberg Fan Metrics card to the Home Assistant card
+picker. It shows aggregate runtime, energy use, and estimated CO2 savings.
+Runtime is formatted using 30-day months; the numeric sensors remain available
+for history and statistics. Add the card once to a dashboard after updating
+the integration.
 
 The integration listens for the documented local UDP packet formats:
 
@@ -29,6 +31,8 @@ The integration listens for the documented local UDP packet formats:
 - Sleep-mode switch and off-timer select.
 - Per-fan runtime and energy sensors for M1-reported fans, plus estimated CO2
   savings. Integration-wide totals sum the last known values across fans.
+- Atomberg Fan Metrics dashboard card for aggregate totals. It auto-discovers
+  the integration's aggregate sensors; no template configuration is required.
 - Connection and reported-series diagnostic sensors.
 - Stable device identity across restarts without exposing the raw identifier
   in entity IDs or diagnostics.
@@ -75,6 +79,9 @@ the repository as a custom repository in HACS:
 3. Find **Atomberg** in HACS, download it, and restart Home Assistant.
 4. Go to **Settings → Devices & services → Add integration** and choose
    **Atomberg**.
+5. To add the card, edit a dashboard, select **Add card**, and choose
+   **Atomberg fan metrics**. It discovers aggregate sensors automatically and
+   needs no YAML configuration.
 
 To enable the M1 three-position light slider after setup, open the integration
 options and enter the observed protocol brightness values for the Low and High

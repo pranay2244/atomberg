@@ -48,13 +48,13 @@
         "name": "Runtime"
       },
       "total_energy_used": {
-        "name": "Total energy used"
+        "name": "Total fan energy used"
       },
       "total_estimated_co2_saved": {
         "name": "Total estimated CO2 saved"
       },
       "total_runtime": {
-        "name": "Total runtime (fan-hours)"
+        "name": "Total fan runtime"
       }
     }
   }

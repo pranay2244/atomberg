@@ -121,6 +121,22 @@ def ensure_homeassistant_modules() -> None:
     sensor.SensorEntity = SensorEntity
     sensor.SensorStateClass = SensorStateClass
 
+    frontend = ModuleType("homeassistant.components.frontend")
+    frontend.add_extra_js_url = lambda hass, url: hass.data.setdefault(
+        "extra_js_urls", []
+    ).append(url)
+    http = ModuleType("homeassistant.components.http")
+
+    class StaticPathConfig:
+        def __init__(
+            self, url_path: str, path: str, cache_headers: bool = True
+        ) -> None:
+            self.url_path = url_path
+            self.path = path
+            self.cache_headers = cache_headers
+
+    http.StaticPathConfig = StaticPathConfig
+
     light.ColorMode = ColorMode
     light.LightEntity = LightEntity
     light.LightEntityFeature = LightEntityFeature
@@ -161,6 +177,8 @@ def ensure_homeassistant_modules() -> None:
     components.fan = fan
     components.number = number
     components.sensor = sensor
+    components.frontend = frontend
+    components.http = http
     homeassistant.config_entries = config_entries
     homeassistant.const = const
     homeassistant.exceptions = exceptions
@@ -180,6 +198,8 @@ def ensure_homeassistant_modules() -> None:
             "homeassistant.components.fan": fan,
             "homeassistant.components.number": number,
             "homeassistant.components.sensor": sensor,
+            "homeassistant.components.frontend": frontend,
+            "homeassistant.components.http": http,
             "homeassistant.config_entries": config_entries,
             "homeassistant.const": const,
             "homeassistant.exceptions": exceptions,
