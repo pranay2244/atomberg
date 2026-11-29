@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, INTEGRATION_VERSION, NAME, PLATFORMS, STATE_PORT
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 METRICS_CARD_PATH = f"/{DOMAIN}/atomberg-metrics-card.js"
 
 

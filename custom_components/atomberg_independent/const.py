@@ -2,7 +2,7 @@
 
 DOMAIN = "atomberg_independent"
 NAME = "Atomberg"
-INTEGRATION_VERSION = "1.2.0"
+INTEGRATION_VERSION = "1.2.1"
 INTEGRATION_STATUS = "local_wifi_unverified"
 CO2_KG_PER_KWH = 0.58
 

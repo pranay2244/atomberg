@@ -27,6 +27,8 @@ def ensure_homeassistant_modules() -> None:
 
     helpers = ModuleType("homeassistant.helpers")
     helpers.__path__ = []
+    config_validation = ModuleType("homeassistant.helpers.config_validation")
+    config_validation.config_entry_only_config_schema = lambda domain: domain
     event = ModuleType("homeassistant.helpers.event")
     event.async_track_time_interval = lambda *_args, **_kwargs: lambda: None
     device_registry = ModuleType("homeassistant.helpers.device_registry")
@@ -169,6 +171,7 @@ def ensure_homeassistant_modules() -> None:
     homeassistant.helpers = helpers
     homeassistant.components = components
     helpers.event = event
+    helpers.config_validation = config_validation
     helpers.device_registry = device_registry
     helpers.entity = entity
     helpers.entity_platform = entity_platform
@@ -189,6 +192,7 @@ def ensure_homeassistant_modules() -> None:
             "homeassistant.core": core,
             "homeassistant.helpers": helpers,
             "homeassistant.helpers.event": event,
+            "homeassistant.helpers.config_validation": config_validation,
             "homeassistant.helpers.device_registry": device_registry,
             "homeassistant.helpers.entity": entity,
             "homeassistant.helpers.entity_platform": entity_platform,

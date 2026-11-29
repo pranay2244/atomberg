@@ -4,13 +4,10 @@ An independently implemented Home Assistant integration for local control of
 Atomberg smart fans. It does not use cloud accounts or copy another
 integration's source code.
 
-## Version 1.2.0
+## Version 1.2.1
 
-This release adds an Atomberg Fan Metrics card to the Home Assistant card
-picker. It shows aggregate runtime, energy use, and estimated CO2 savings.
-Runtime is formatted using 30-day months; the numeric sensors remain available
-for history and statistics. Add the card once to a dashboard after updating
-the integration.
+This patch release fixes Home Assistant integration validation for the
+Atomberg Fan Metrics card added in 1.2.0.
 
 The integration listens for the documented local UDP packet formats:
 
