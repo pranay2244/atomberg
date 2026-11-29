@@ -1,5 +1,7 @@
 """Tests for UDP fan discovery and availability lifecycle."""
 
+from __future__ import annotations
+
 import asyncio
 import json
 import unittest
@@ -14,6 +16,21 @@ from custom_components.atomberg_independent.const import (
     MAX_DEVICES,
 )
 from custom_components.atomberg_independent.coordinator import FanManager
+
+
+class FakeMetricsStore:
+    def __init__(self) -> None:
+        self.data = None
+
+    async def async_load(self):
+        return self.data
+
+    async def async_save(self, data) -> None:
+        self.data = data
+
+    def async_delay_save(self, data_func, delay: int = 1) -> None:
+        del delay
+        self.data = data_func()
 
 
 class FakeTransport:
@@ -32,10 +49,21 @@ def presence(mac_tail: int, series: str = "I5") -> bytes:
     return f"02:00:00:00:00:{mac_tail:02X}_{series}".encode()
 
 
-def state_packet(status: int, mac_tail: int = 1, series: str = "I5") -> bytes:
+def state_packet(
+    status: int,
+    mac_tail: int = 1,
+    series: str = "I5",
+    runtime_seconds: int | None = None,
+    energy_joules: int | None = None,
+) -> bytes:
+    state_fields = [str(status), "a", "b", "c", "d", "e", "f", series]
+    if runtime_seconds is not None and energy_joules is not None:
+        state_fields.extend(
+            ["149", "3", "55", str(runtime_seconds), str(energy_joules)]
+        )
     envelope = {
         "device_id": f"02:00:00:00:00:{mac_tail:02X}",
-        "state_string": f"{status},a,b,c,d,e,f,{series}",
+        "state_string": ",".join(state_fields),
     }
     return json.dumps(envelope).encode().hex().encode()
 
@@ -43,6 +71,8 @@ def state_packet(status: int, mac_tail: int = 1, series: str = "I5") -> bytes:
 class FanManagerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.manager = FanManager(object())
+        self.metrics_store = FakeMetricsStore()
+        self.manager._metrics_store = self.metrics_store
         self.manager.transport = FakeTransport()
         self.updates = []
         self.manager.async_add_listener(self.updates.append)
@@ -72,6 +102,58 @@ class FanManagerTests(unittest.TestCase):
         self.assertEqual(device.speed, 4)
         self.assertEqual(device.brightness, 70)
         self.assertEqual(device.timer, 6)
+
+    def test_m1_metric_counters_are_cached_and_persisted(self) -> None:
+        self.manager.handle_datagram(
+            state_packet(
+                0,
+                series="M1",
+                runtime_seconds=10_108_885,
+                energy_joules=112_674_519,
+            ),
+            ("192.168.1.10", 5625),
+        )
+
+        device_key = next(iter(self.manager.devices))
+        metrics = self.manager.metric_snapshots[device_key]
+        self.assertEqual(metrics.runtime_seconds, 10_108_885)
+        self.assertEqual(metrics.energy_joules, 112_674_519)
+        self.assertIsNotNone(metrics.last_reported)
+        self.assertIn(device_key, self.metrics_store.data)
+
+        restored_manager = FanManager(object())
+        restored_manager._metrics_store = self.metrics_store
+        asyncio.run(restored_manager._async_load_metric_snapshots())
+        self.assertEqual(
+            restored_manager.metric_snapshots[device_key], metrics
+        )
+
+    def test_metrics_survive_device_expiry_and_rebind_after_rediscovery(self) -> None:
+        self.manager.handle_datagram(
+            state_packet(
+                0,
+                series="M1",
+                runtime_seconds=10_108_885,
+                energy_joules=112_674_519,
+            ),
+            ("192.168.1.10", 5625),
+        )
+        device_key = next(iter(self.manager.devices))
+        device = self.manager.devices[device_key]
+        device.last_seen -= DEVICE_TIMEOUT_SECONDS + 1
+
+        self.manager._expire_stale_devices(None)
+        self.assertEqual(self.manager.devices, {})
+        self.assertIn(device_key, self.manager.metric_snapshots)
+
+        self.manager.handle_datagram(
+            presence(1, series="M1"), ("192.168.1.11", 5625)
+        )
+        self.assertEqual(next(iter(self.manager.devices)), device_key)
+        self.assertEqual(
+            self.manager.metric_snapshots[device_key].energy_joules,
+            112_674_519,
+        )
 
     def test_invalid_source_is_ignored(self) -> None:
         self.manager.handle_datagram(presence(1), ("8.8.8.8", 5625))

@@ -35,8 +35,26 @@
       "connection": {
         "name": "Connection"
       },
+      "energy_used": {
+        "name": "Energy used"
+      },
+      "estimated_co2_saved": {
+        "name": "Estimated CO2 saved"
+      },
       "reported_series": {
         "name": "Reported series"
+      },
+      "runtime": {
+        "name": "Runtime"
+      },
+      "total_energy_used": {
+        "name": "Total energy used"
+      },
+      "total_estimated_co2_saved": {
+        "name": "Total estimated CO2 saved"
+      },
+      "total_runtime": {
+        "name": "Total runtime (fan-hours)"
       }
     }
   }

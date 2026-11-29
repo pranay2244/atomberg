@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, cast
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 
 from .const import (
     COMMAND_PORT,
     DEVICE_TIMEOUT_SECONDS,
+    DOMAIN,
     MAX_DATAGRAM_SIZE,
     MAX_DEVICES,
     STATE_PORT,
@@ -31,6 +34,7 @@ from .protocol import (
 )
 
 LOGGER = logging.getLogger(__name__)
+METRICS_STORAGE_VERSION = 1
 
 
 @dataclass
@@ -53,6 +57,15 @@ class FanDevice:
     light_mode: str | None = None
     firmware: str | None = None
     available: bool = True
+
+
+@dataclass(frozen=True)
+class FanMetrics:
+    """Last valid cumulative metrics reported by one fan."""
+
+    runtime_seconds: int | None
+    energy_joules: int | None
+    last_reported: str | None
 
 
 class _FanDatagramProtocol(asyncio.DatagramProtocol):
@@ -80,12 +93,17 @@ class FanManager:
         self.hass = hass
         self.transport: asyncio.DatagramTransport | None = None
         self.devices: dict[str, FanDevice] = {}
+        self.metric_snapshots: dict[str, FanMetrics] = {}
+        self._metrics_store = Store(
+            hass, METRICS_STORAGE_VERSION, f"{DOMAIN}_metrics"
+        )
         self._listeners: list[Callable[[FanDevice], None]] = []
         self._expiry_unsub: Callable[[], None] | None = None
         self._stopped = False
 
     async def async_start(self) -> None:
         """Bind the documented local state port and start availability checks."""
+        await self._async_load_metric_snapshots()
         loop = asyncio.get_running_loop()
         await loop.create_datagram_endpoint(
             lambda: _FanDatagramProtocol(self),
@@ -119,6 +137,8 @@ class FanManager:
             self.transport.close()
             self.transport = None
             LOGGER.info("Atomberg UDP listener close requested")
+        if self.metric_snapshots:
+            await self._metrics_store.async_save(self._serialize_metric_snapshots())
         self._listeners.clear()
 
     def async_add_listener(self, callback: Callable[[FanDevice], None]) -> None:
@@ -177,6 +197,7 @@ class FanManager:
                 device.profile = resolve_model_profile(parsed.series)
 
         self._apply_state(device, parsed)
+        self._update_metric_snapshot(key, parsed)
         if parsed.series and parsed.series != device.series:
             device.series = parsed.series
             device.profile = resolve_model_profile(parsed.series)
@@ -184,6 +205,77 @@ class FanManager:
             callback(device)
         if is_new and not parsed.has_state:
             self._request_state_refresh(device, now)
+
+    def _update_metric_snapshot(self, device_key: str, state: FanState) -> None:
+        """Retain valid counters and schedule a debounced persistent snapshot."""
+        if state.runtime_seconds is None and state.energy_joules is None:
+            return
+        previous = self.metric_snapshots.get(device_key)
+        self.metric_snapshots[device_key] = FanMetrics(
+            runtime_seconds=(
+                state.runtime_seconds
+                if state.runtime_seconds is not None
+                else previous.runtime_seconds if previous else None
+            ),
+            energy_joules=(
+                state.energy_joules
+                if state.energy_joules is not None
+                else previous.energy_joules if previous else None
+            ),
+            last_reported=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        )
+        self._metrics_store.async_delay_save(
+            self._serialize_metric_snapshots, delay=5
+        )
+
+    def _serialize_metric_snapshots(self) -> dict[str, dict[str, int | str | None]]:
+        """Return JSON-compatible metrics keyed only by hashed device identity."""
+        return {
+            device_key: {
+                "runtime_seconds": metrics.runtime_seconds,
+                "energy_joules": metrics.energy_joules,
+                "last_reported": metrics.last_reported,
+            }
+            for device_key, metrics in self.metric_snapshots.items()
+        }
+
+    async def _async_load_metric_snapshots(self) -> None:
+        """Restore last known counters so totals survive restarts and outages."""
+        stored = await self._metrics_store.async_load()
+        if stored is None:
+            return
+        if not isinstance(stored, dict):
+            LOGGER.warning("Ignoring malformed stored Atomberg metric snapshots")
+            return
+
+        for device_key, record in stored.items():
+            if (
+                not isinstance(device_key, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", device_key)
+                or not isinstance(record, dict)
+            ):
+                LOGGER.warning("Ignoring malformed stored Atomberg metric snapshot")
+                continue
+            runtime_seconds = self._stored_counter(record.get("runtime_seconds"))
+            energy_joules = self._stored_counter(record.get("energy_joules"))
+            if runtime_seconds is None and energy_joules is None:
+                LOGGER.warning("Ignoring stored Atomberg snapshot without counters")
+                continue
+            last_reported = record.get("last_reported")
+            self.metric_snapshots[device_key] = FanMetrics(
+                runtime_seconds=runtime_seconds,
+                energy_joules=energy_joules,
+                last_reported=(
+                    last_reported if isinstance(last_reported, str) else None
+                ),
+            )
+
+    @staticmethod
+    def _stored_counter(value: Any) -> int | None:
+        """Accept only non-negative integer counters from local storage."""
+        if type(value) is int and 0 <= value <= 2**63 - 1:
+            return value
+        return None
 
     @staticmethod
     def _apply_state(device: FanDevice, state: FanState) -> None:

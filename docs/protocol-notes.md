@@ -18,6 +18,13 @@ description of local fan UDP control:
   once per minute thereafter.
 - The first state word is decoded into power, speed, LED, sleep, brightness,
   timer hours, and light-mode hints with range validation.
+- For observed `M1` state packets, zero-based CSV field 11 is a cumulative
+  runtime counter in seconds and field 12 is cumulative energy in joules. These
+  conversions match one user-provided app reading (2,808 hours and 31 kWh).
+  Other series are not mapped until their metric fields are verified.
+- The integration derives estimated CO2 savings from energy using
+  `0.58 kg/kWh`. This factor matches one app reading rounded to whole units and
+  is an estimate, not a directly reported fan value.
 - Provisional status masks: speed bits `0-2`, cool mode bit `3`, power bit `4`,
   LED bit `5`, sleep bit `7`, brightness bits `8-14`, warm mode bit `15`, and
   timer bits `16-19`. Series is read from the eighth CSV field.
@@ -77,9 +84,10 @@ implementation.
 ## Evidence record
 
 The implementation has not yet been validated across all supported models.
-In particular, the status-bit mapping, light brightness values, and `I5` Aris
-Contour family hint need controlled, sanitized state captures before making
-broader hardware-compatibility claims.
+In particular, metric field positions have only been verified for one `M1`
+fan; the CO2 factor, status-bit mapping, light brightness values, and `I5`
+Aris Contour family hint need further observations before making broader
+hardware-compatibility claims.
 
 For new observations, record the confirmed device-label model, the exact
 advertised series, firmware if available, one controlled action, the sanitized

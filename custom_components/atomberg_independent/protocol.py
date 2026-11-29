@@ -33,6 +33,8 @@ class FanState:
     led: bool | None = None
     brightness: int | None = None
     light_mode: str | None = None
+    runtime_seconds: int | None = None
+    energy_joules: int | None = None
 
 
 def _normalize_device_id(value: Any) -> str | None:
@@ -66,6 +68,15 @@ def _parse_integer(value: Any) -> int | None:
     return None
 
 
+def _parse_metric_counter(value: str) -> int | None:
+    """Parse a non-negative M1 cumulative metric counter."""
+    counter = value.strip()
+    if not re.fullmatch(r"\d{1,19}", counter):
+        return None
+    parsed = int(counter)
+    return parsed if parsed <= 2**63 - 1 else None
+
+
 def is_valid_source_address(address: str) -> bool:
     """Accept only private, unicast local-network source addresses."""
     try:
@@ -82,7 +93,7 @@ def is_valid_source_address(address: str) -> bool:
 
 
 def _decode_state_string(state_string: Any) -> dict[str, Any] | None:
-    """Decode fields from the first status word of a CSV state string."""
+    """Decode fan status and verified M1 metric fields from its CSV state."""
     if not isinstance(state_string, str):
         return None
     fields = state_string.split(",")
@@ -97,6 +108,11 @@ def _decode_state_string(state_string: Any) -> dict[str, Any] | None:
     series = _normalize_series(series_text) if series_text else None
     if series_text and series is None:
         return None
+    runtime_seconds = None
+    energy_joules = None
+    if series == "M1" and len(fields) > 12:
+        runtime_seconds = _parse_metric_counter(fields[11])
+        energy_joules = _parse_metric_counter(fields[12])
     cool = bool(status & 0x08)
     warm = bool(status & 0x8000)
     light_mode = (
@@ -111,6 +127,8 @@ def _decode_state_string(state_string: Any) -> dict[str, Any] | None:
         "timer_hours": timer_hours if timer_hours in _TIMER_HOURS_TO_INDEX else None,
         "light_mode": light_mode,
         "series": series,
+        "runtime_seconds": runtime_seconds,
+        "energy_joules": energy_joules,
     }
 
 
@@ -162,6 +180,8 @@ def parse_full_state(payload: bytes) -> FanState | None:
         led=state["led"],
         brightness=state["brightness"],
         light_mode=state["light_mode"],
+        runtime_seconds=state["runtime_seconds"],
+        energy_joules=state["energy_joules"],
     )
 
 

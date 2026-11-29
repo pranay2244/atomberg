@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from copy import deepcopy
 from enum import Enum, IntFlag
 from types import ModuleType
 from typing import Callable
@@ -44,9 +45,37 @@ def ensure_homeassistant_modules() -> None:
         def async_write_ha_state(self) -> None:
             pass
 
+        @property
+        def unique_id(self) -> str | None:
+            return getattr(self, "_attr_unique_id", None)
+
     entity.Entity = Entity
+
+    class EntityCategory(str, Enum):
+        DIAGNOSTIC = "diagnostic"
+
+    entity.EntityCategory = EntityCategory
     entity_platform = ModuleType("homeassistant.helpers.entity_platform")
     entity_platform.AddEntitiesCallback = Callable
+    storage = ModuleType("homeassistant.helpers.storage")
+
+    class Store:
+        _stored_data: dict[str, object] = {}
+
+        def __init__(self, _hass, _version: int, key: str) -> None:
+            self.key = key
+
+        async def async_load(self):
+            return deepcopy(self._stored_data.get(self.key))
+
+        async def async_save(self, data) -> None:
+            self._stored_data[self.key] = deepcopy(data)
+
+        def async_delay_save(self, data_func, delay: int = 1) -> None:
+            del delay
+            self._stored_data[self.key] = deepcopy(data_func())
+
+    storage.Store = Store
 
     components = ModuleType("homeassistant.components")
     components.__path__ = []
@@ -74,6 +103,23 @@ def ensure_homeassistant_modules() -> None:
 
     number.NumberEntity = NumberEntity
     number.NumberMode = NumberMode
+
+    sensor = ModuleType("homeassistant.components.sensor")
+
+    class SensorDeviceClass(str, Enum):
+        DURATION = "duration"
+        ENERGY = "energy"
+        ENUM = "enum"
+
+    class SensorStateClass(str, Enum):
+        TOTAL_INCREASING = "total_increasing"
+
+    class SensorEntity(Entity):
+        pass
+
+    sensor.SensorDeviceClass = SensorDeviceClass
+    sensor.SensorEntity = SensorEntity
+    sensor.SensorStateClass = SensorStateClass
 
     light.ColorMode = ColorMode
     light.LightEntity = LightEntity
@@ -110,9 +156,11 @@ def ensure_homeassistant_modules() -> None:
     helpers.device_registry = device_registry
     helpers.entity = entity
     helpers.entity_platform = entity_platform
+    helpers.storage = storage
     components.light = light
     components.fan = fan
     components.number = number
+    components.sensor = sensor
     homeassistant.config_entries = config_entries
     homeassistant.const = const
     homeassistant.exceptions = exceptions
@@ -126,10 +174,12 @@ def ensure_homeassistant_modules() -> None:
             "homeassistant.helpers.device_registry": device_registry,
             "homeassistant.helpers.entity": entity,
             "homeassistant.helpers.entity_platform": entity_platform,
+            "homeassistant.helpers.storage": storage,
             "homeassistant.components": components,
             "homeassistant.components.light": light,
             "homeassistant.components.fan": fan,
             "homeassistant.components.number": number,
+            "homeassistant.components.sensor": sensor,
             "homeassistant.config_entries": config_entries,
             "homeassistant.const": const,
             "homeassistant.exceptions": exceptions,

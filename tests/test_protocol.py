@@ -27,6 +27,32 @@ def full_state_packet(status: int, series: str = "I5") -> bytes:
     return json.dumps(envelope).encode().hex().encode()
 
 
+def m1_state_packet(
+    status: int, runtime_seconds: str, energy_joules: str
+) -> bytes:
+    """Build an M1 state fixture with the observed cumulative metric fields."""
+    state_fields = [
+        str(status),
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "M1",
+        "149",
+        "3",
+        "55",
+        runtime_seconds,
+        energy_joules,
+    ]
+    envelope = {
+        "device_id": "aa:bb:cc:dd:ee:ff",
+        "state_string": ",".join(state_fields),
+    }
+    return json.dumps(envelope).encode().hex().encode()
+
+
 class DatagramParsingTests(unittest.TestCase):
     def test_parses_ascii_presence_beacon(self) -> None:
         state = parse_presence(b"AA:BB:CC:DD:EE:FF_i5")
@@ -63,6 +89,44 @@ class DatagramParsingTests(unittest.TestCase):
         self.assertEqual(state.brightness, 70)
         self.assertEqual(state.timer_hours, 6)
         self.assertEqual(state.light_mode, "daylight")
+
+    def test_parses_verified_m1_runtime_and_energy_counters(self) -> None:
+        state = parse_full_state(
+            m1_state_packet(0, "10108885", "112674519")
+        )
+
+        self.assertIsNotNone(state)
+        assert state is not None
+        self.assertEqual(state.runtime_seconds, 10_108_885)
+        self.assertEqual(state.energy_joules, 112_674_519)
+
+    def test_metric_fields_are_ignored_for_unverified_series(self) -> None:
+        envelope = {
+            "device_id": "aa:bb:cc:dd:ee:ff",
+            "state_string": "0,a,b,c,d,e,f,I5,149,3,55,10108885,112674519",
+        }
+        state = parse_full_state(
+            json.dumps(envelope).encode().hex().encode()
+        )
+
+        self.assertIsNotNone(state)
+        assert state is not None
+        self.assertIsNone(state.runtime_seconds)
+        self.assertIsNone(state.energy_joules)
+
+    def test_invalid_metric_counters_do_not_discard_fan_state(self) -> None:
+        for runtime, energy, expected_runtime, expected_energy in (
+            ("-1", "112674519", None, 112_674_519),
+            ("10108885", "9223372036854775808", 10_108_885, None),
+            ("invalid", "112674519", None, 112_674_519),
+        ):
+            with self.subTest(runtime=runtime, energy=energy):
+                state = parse_full_state(m1_state_packet(0, runtime, energy))
+
+                self.assertIsNotNone(state)
+                assert state is not None
+                self.assertEqual(state.runtime_seconds, expected_runtime)
+                self.assertEqual(state.energy_joules, expected_energy)
 
     def test_light_mode_bit_combinations_preserve_unknown_default(self) -> None:
         self.assertEqual(parse_full_state(full_state_packet(0)).light_mode, None)

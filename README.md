@@ -4,9 +4,10 @@ An independently implemented Home Assistant integration for local control of
 Atomberg smart fans. It does not use cloud accounts or copy another
 integration's source code.
 
-## Version 1.0.0
+## Version 1.1.0 (unreleased)
 
-This is the current stable release.
+Version 1.0.0 remains the latest stable release. This unreleased version adds
+the metrics sensors described below and is awaiting Home Assistant validation.
 
 The integration listens for the documented local UDP packet formats:
 
@@ -14,6 +15,9 @@ The integration listens for the documented local UDP packet formats:
   device on port `5600`.
 - Presence beacons (`<MAC>_<series>`) and hex-encoded JSON full-state packets.
 - A bounded state-read request after discovery and periodically thereafter.
+- Runtime and energy counters are parsed from the same M1 state response; no
+  cloud account or additional polling request is used. CO2 is an estimate based
+  on the app-calibrated factor documented in the protocol notes.
 - Home Assistant fan entity with power and six discrete speed levels for
   recognized series.
 - Light on/off, brightness and light-mode commands where the series profile
@@ -22,6 +26,8 @@ The integration listens for the documented local UDP packet formats:
   High) is available after configuring distinct, observed protocol brightness
   values in the integration options. No Low/High values are assumed by default.
 - Sleep-mode switch and off-timer select.
+- Per-fan runtime and energy sensors for M1-reported fans, plus estimated CO2
+  savings. Integration-wide totals sum the last known values across fans.
 - Connection and reported-series diagnostic sensors.
 - Stable device identity across restarts without exposing the raw identifier
   in entity IDs or diagnostics.

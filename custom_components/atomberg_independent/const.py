@@ -2,8 +2,9 @@
 
 DOMAIN = "atomberg_independent"
 NAME = "Atomberg"
-INTEGRATION_VERSION = "1.0.0"
+INTEGRATION_VERSION = "1.1.0"
 INTEGRATION_STATUS = "local_wifi_unverified"
+CO2_KG_PER_KWH = 0.58
 
 PLATFORMS = ("fan", "light", "number", "select", "sensor", "switch")
 STATE_PORT = 5625
