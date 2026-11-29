@@ -4,10 +4,11 @@ An independently implemented Home Assistant integration for local control of
 Atomberg smart fans. It does not use cloud accounts or copy another
 integration's source code.
 
-## Version 1.1.0 (unreleased)
+## Version 1.1.0
 
-Version 1.0.0 remains the latest stable release. This unreleased version adds
-the metrics sensors described below and is awaiting Home Assistant validation.
+This release adds the metrics sensors described below. The metric field mapping
+has been verified against one M1 fan; Home Assistant runtime validation is
+still pending.
 
 The integration listens for the documented local UDP packet formats:
 
